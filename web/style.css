@@ -167,7 +167,7 @@ input, select { font-family: var(--font-mono); color: var(--ink); }
 .rail::-webkit-scrollbar-thumb { background: var(--ink); border-radius: 3px; }
 .rail::-webkit-scrollbar-track { background: transparent; }
 
-.rail-right {
+.rail-right { min-width: 220px;
     overflow-y: auto;
     padding-right: 2px;
     scrollbar-width: thin;
@@ -748,7 +748,7 @@ input, select { font-family: var(--font-mono); color: var(--ink); }
 @media (max-width: 1320px) {
     .workspace { grid-template-columns: minmax(200px, 24%) minmax(0, 58%) minmax(200px, 16%); }
 
-    .rail-right {
+    .rail-right { min-width: 220px;
         grid-column: 1 / -1;
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -775,7 +775,7 @@ input, select { font-family: var(--font-mono); color: var(--ink); }
 
     .rail-left { order: 2; overflow: visible; }
     .stage { order: 1; }
-    .rail-right { order: 3; }
+    .rail-right { min-width: 220px; order: 3; }
 
     .plot-card { min-height: 400px; }
     .graph-container { min-height: 300px; }
@@ -796,3 +796,4 @@ input, select { font-family: var(--font-mono); color: var(--ink); }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+.analysis-rail { min-width: 200px; }
