@@ -3,57 +3,66 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Locus — Advanced Mathematical Visualization Engine</title>
-    
-    <!-- Google Fonts: IBM Plex Sans -->
+    <title>LOCUS — Math Engine</title>
+    <meta name="description" content="Locus is an advanced mathematical visualization engine for 2D, parametric, polar, 3D and vector-field plotting.">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2315171B'/%3E%3Cpath d='M16 46V18h7v22h13v6z' fill='%237ACC00'/%3E%3C/svg%3E">
+
+    <!-- Type system: Archivo Black (display), Space Grotesk (UI), JetBrains Mono (data) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-    
-    <!-- KaTeX for Mathematical Typesetting -->
+    <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+
+    <!-- KaTeX for mathematical typesetting -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
 
-    <!-- Plotly.js for High Performance 2D & 3D WebGL Graphing -->
+    <!-- Plotly.js for 2D / 3D graphing -->
     <script src="https://cdn.plot.ly/plotly-2.30.0.min.js"></script>
 
-    <!-- App Stylesheet -->
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div class="app-layout">
-        <!-- Sidebar -->
-        <aside class="sidebar">
-            <header class="brand-header">
-                <div class="brand-title">
-                    <span class="logo-text">LOCUS</span>
-                    <span class="logo-subtitle">Math Engine</span>
-                </div>
-                <div class="status-indicator">
-                    <span class="status-dot"></span>
-                    <span class="status-label">Ready</span>
-                </div>
-            </header>
+<div class="shell">
 
-            <!-- Navigation Mode Tabs -->
-            <nav class="nav-tabs">
-                <button class="tab-btn active" data-tab="tab-2d">2D & Calc</button>
-                <button class="tab-btn" data-tab="tab-param">Param & Polar</button>
-                <button class="tab-btn" data-tab="tab-3d">3D & Vector</button>
+    <!-- ============ HEADER ============ -->
+    <header class="topbar">
+        <div class="brand-block">
+            <span class="brand-word">LOCUS</span>
+            <span class="brand-sub">Math<br>Engine</span>
+        </div>
+
+        <div class="equation-bar">
+            <span class="equation-prefix">f(x) =</span>
+            <div id="equation-display" class="equation-value">y = x³ − 3x² + x − 19</div>
+        </div>
+
+        <div id="status-pill" class="status-pill" role="status">
+            <span class="status-dot"></span>
+            <span id="status-label">READY</span>
+        </div>
+    </header>
+
+    <!-- ============ WORKSPACE ============ -->
+    <div class="workspace">
+
+        <!-- ---------- LEFT RAIL: controls ---------- -->
+        <aside class="rail rail-left">
+            <nav class="tab-grid" aria-label="Plot modes">
+                <button class="tab-btn active" data-tab="tab-2d">2D &amp; Calc</button>
+                <button class="tab-btn" data-tab="tab-param">Param &amp; Polar</button>
+                <button class="tab-btn" data-tab="tab-3d">3D &amp; Vector</button>
                 <button class="tab-btn" data-tab="tab-presets">Presets</button>
             </nav>
 
-            <!-- Tab Content Container -->
             <div class="tab-content-container">
-                <!-- 1. 2D & Calculus Tab -->
-                <div id="tab-2d" class="tab-pane active">
-                    <div class="input-group">
-                        <label for="eq-2d">Function f(x):</label>
-                        <input type="text" id="eq-2d" class="math-input" value="y = x^3 - 3x^2 + x - 19" placeholder="e.g. y = x^3 - 3x + 1">
-                    </div>
 
-                    <!-- Virtual Math Keyboard -->
-                    <div class="math-keyboard">
+                <!-- 1. 2D & Calculus -->
+                <section id="tab-2d" class="tab-pane active">
+                    <label class="field-label" for="eq-2d">Function</label>
+                    <input type="text" id="eq-2d" class="math-input" value="y = x^3 - 3x^2 + x - 19"
+                           placeholder="e.g. y = x^3 - 3x + 1" spellcheck="false" autocomplete="off">
+
+                    <div class="keypad" aria-label="Math symbols">
                         <button type="button" class="kb-btn" data-insert="x^2">x²</button>
                         <button type="button" class="kb-btn" data-insert="x^3">x³</button>
                         <button type="button" class="kb-btn" data-insert="sqrt(">√</button>
@@ -68,145 +77,146 @@
                         <button type="button" class="kb-btn" data-insert="*">×</button>
                     </div>
 
-                    <!-- Action Grid -->
+                    <button id="btn-plot-2d" class="btn btn-hero">PLOT 2D <span aria-hidden="true">→</span></button>
+
                     <div class="action-grid">
-                        <button id="btn-plot-2d" class="btn btn-primary">Plot 2D</button>
-                        <button id="btn-analyze" class="btn btn-secondary">Analyze</button>
-                        <button id="btn-derivative" class="btn btn-secondary">Derivative</button>
-                        <button id="btn-integral" class="btn btn-secondary">Integral Area</button>
+                        <button id="btn-analyze" class="btn btn-ink">Analyze</button>
+                        <button id="btn-derivative" class="btn btn-ink">Derivative</button>
+                        <button id="btn-integral" class="btn btn-ink span-2">Integral Area</button>
                     </div>
 
-                    <!-- Riemann Sum Control Card -->
-                    <div class="control-card">
-                        <div class="card-header">
-                            <span>Riemann Rectangles (N):</span>
-                            <span id="riemann-n-val" class="badge">12</span>
+                    <div class="panel riemann-panel">
+                        <div class="panel-head">
+                            <span>Riemann rectangles</span>
+                            <span id="riemann-n-val" class="badge">N = 12</span>
                         </div>
-                        <input type="range" id="riemann-slider" class="range-slider" min="1" max="100" value="12">
-                        <div class="card-actions">
-                            <select id="riemann-method" class="select-menu">
+                        <input type="range" id="riemann-slider" class="range-slider" min="1" max="100" value="12"
+                               aria-label="Number of Riemann rectangles">
+                        <div class="riemann-actions">
+                            <select id="riemann-method" class="select-menu" aria-label="Riemann sum method">
                                 <option value="midpoint">Midpoint</option>
                                 <option value="left">Left Sum</option>
                                 <option value="right">Right Sum</option>
                             </select>
-                            <button id="btn-riemann" class="btn btn-accent-green">Riemann Sum</button>
+                            <button id="btn-riemann" class="btn btn-ink">Riemann Sum</button>
                         </div>
                     </div>
-                </div>
+                </section>
 
-                <!-- 2. Parametric & Polar Tab -->
-                <div id="tab-param" class="tab-pane">
-                    <div class="section-title">Parametric: x(t) & y(t)</div>
-                    <div class="input-group">
-                        <input type="text" id="param-x" class="math-input" value="cos(3*t)" placeholder="x(t) e.g. cos(3*t)">
-                    </div>
-                    <div class="input-group">
-                        <input type="text" id="param-y" class="math-input" value="sin(4*t)" placeholder="y(t) e.g. sin(4*t)">
-                    </div>
-                    <button id="btn-plot-param" class="btn btn-accent-magenta">Plot Parametric</button>
+                <!-- 2. Parametric & Polar -->
+                <section id="tab-param" class="tab-pane">
+                    <div class="section-title">Parametric curve</div>
 
-                    <hr class="divider">
+                    <label class="field-label" for="param-x">x(t)</label>
+                    <input type="text" id="param-x" class="math-input" value="cos(3*t)"
+                           placeholder="x(t) e.g. cos(3*t)" spellcheck="false" autocomplete="off">
 
-                    <div class="section-title">Polar: r(θ)</div>
-                    <div class="input-group">
-                        <input type="text" id="polar-r" class="math-input" value="cos(4*theta)" placeholder="r(theta) e.g. cos(4*theta)">
-                    </div>
-                    <button id="btn-plot-polar" class="btn btn-accent-green">Plot Polar Graph</button>
-                </div>
+                    <label class="field-label" for="param-y">y(t)</label>
+                    <input type="text" id="param-y" class="math-input" value="sin(4*t)"
+                           placeholder="y(t) e.g. sin(4*t)" spellcheck="false" autocomplete="off">
 
-                <!-- 3. 3D Surface & Vector Tab -->
-                <div id="tab-3d" class="tab-pane">
-                    <div class="section-title">3D Surface: z = f(x, y)</div>
-                    <div class="input-group">
-                        <input type="text" id="surf-z" class="math-input" value="sin(sqrt(x^2 + y^2))" placeholder="z = f(x,y)">
-                    </div>
-                    <div class="control-row">
-                        <select id="colormap-select" class="select-menu">
-                            <option value="Viridis">Viridis</option>
-                            <option value="Plasma">Plasma</option>
-                            <option value="Warm">Coolwarm</option>
-                            <option value="Electric">Electric</option>
-                            <option value="Jet">Neon Jet</option>
-                        </select>
-                        <button id="btn-plot-3d" class="btn btn-primary">Plot 3D Surface</button>
-                    </div>
+                    <button id="btn-plot-param" class="btn btn-hero">PLOT PARAMETRIC <span aria-hidden="true">→</span></button>
 
                     <hr class="divider">
 
-                    <div class="section-title">Vector Field: dx/dt & dy/dt</div>
-                    <div class="input-group">
-                        <input type="text" id="vector-dx" class="math-input" value="y" placeholder="dx/dt e.g. y">
-                    </div>
-                    <div class="input-group">
-                        <input type="text" id="vector-dy" class="math-input" value="-x - 0.2*y" placeholder="dy/dt e.g. -x - 0.2*y">
-                    </div>
-                    <button id="btn-plot-vector" class="btn btn-accent-magenta">Plot Vector Field</button>
-                </div>
+                    <div class="section-title">Polar curve</div>
 
-                <!-- 4. Presets Tab -->
-                <div id="tab-presets" class="tab-pane">
+                    <label class="field-label" for="polar-r">r(θ)</label>
+                    <input type="text" id="polar-r" class="math-input" value="cos(4*theta)"
+                           placeholder="r(θ) e.g. cos(4*theta)" spellcheck="false" autocomplete="off">
+
+                    <button id="btn-plot-polar" class="btn btn-ink">PLOT POLAR <span aria-hidden="true">→</span></button>
+                </section>
+
+                <!-- 3. 3D Surface & Vector -->
+                <section id="tab-3d" class="tab-pane">
+                    <div class="section-title">3D surface</div>
+
+                    <label class="field-label" for="surf-z">z = f(x, y)</label>
+                    <input type="text" id="surf-z" class="math-input" value="sin(sqrt(x^2 + y^2))"
+                           placeholder="z = f(x,y)" spellcheck="false" autocomplete="off">
+
+                    <label class="field-label" for="colormap-select">Colormap</label>
+                    <select id="colormap-select" class="select-menu">
+                        <option value="Laser">Laser Lime</option>
+                        <option value="Viridis">Viridis</option>
+                        <option value="Plasma">Plasma</option>
+                        <option value="Warm">Warm</option>
+                        <option value="Electric">Electric</option>
+                        <option value="Jet">Neon Jet</option>
+                    </select>
+
+                    <button id="btn-plot-3d" class="btn btn-hero">PLOT SURFACE <span aria-hidden="true">→</span></button>
+
+                    <hr class="divider">
+
+                    <div class="section-title">Vector field</div>
+
+                    <label class="field-label" for="vector-dx">dx/dt</label>
+                    <input type="text" id="vector-dx" class="math-input" value="y"
+                           placeholder="dx/dt e.g. y" spellcheck="false" autocomplete="off">
+
+                    <label class="field-label" for="vector-dy">dy/dt</label>
+                    <input type="text" id="vector-dy" class="math-input" value="-x - 0.2*y"
+                           placeholder="dy/dt e.g. -x - 0.2*y" spellcheck="false" autocomplete="off">
+
+                    <button id="btn-plot-vector" class="btn btn-ink">PLOT VECTOR FIELD <span aria-hidden="true">→</span></button>
+                </section>
+
+                <!-- 4. Presets -->
+                <section id="tab-presets" class="tab-pane">
+                    <div class="section-title">Curated presets</div>
                     <div class="presets-grid">
-                        <button class="preset-card" data-preset="cubic">✦ Cubic Inflection</button>
-                        <button class="preset-card" data-preset="gaussian">✦ Gaussian Bell Curve</button>
-                        <button class="preset-card" data-preset="damped">✦ Damped Oscillator</button>
-                        <button class="preset-card" data-preset="butterfly">✦ Butterfly Polar Rose</button>
-                        <button class="preset-card" data-preset="saddle">✦ Hyperbolic Saddle 3D</button>
-                        <button class="preset-card" data-preset="sombrero">✦ Sombrero Wave 3D</button>
-                        <button class="preset-card" data-preset="spiral">✦ Limit Cycle Vector</button>
-                        <button class="preset-card" data-preset="circle">✦ Implicit Circle</button>
+                        <button class="preset-card" data-preset="cubic"><span class="preset-num">01</span><span>Cubic Inflection</span></button>
+                        <button class="preset-card" data-preset="gaussian"><span class="preset-num">02</span><span>Gaussian Bell</span></button>
+                        <button class="preset-card" data-preset="damped"><span class="preset-num">03</span><span>Damped Oscillator</span></button>
+                        <button class="preset-card" data-preset="butterfly"><span class="preset-num">04</span><span>Butterfly Polar</span></button>
+                        <button class="preset-card" data-preset="saddle"><span class="preset-num">05</span><span>Hyperbolic Saddle</span></button>
+                        <button class="preset-card" data-preset="sombrero"><span class="preset-num">06</span><span>Sombrero Wave</span></button>
+                        <button class="preset-card" data-preset="spiral"><span class="preset-num">07</span><span>Limit Cycle</span></button>
+                        <button class="preset-card" data-preset="circle"><span class="preset-num">08</span><span>Parametric Circle</span></button>
                     </div>
-                </div>
-            </div>
-
-            <!-- Symbolic Analysis Output Card -->
-            <div class="analysis-section">
-                <div class="section-heading">
-                    <span>Symbolic Analysis Output</span>
-                    <span id="analysis-spinner" class="spinner hidden"></span>
-                </div>
-                <div id="analysis-output" class="analysis-card">
-                    <p class="placeholder-text">Enter an equation and click 'Analyze' to view derivatives, integrals, roots, and domain analysis.</p>
-                </div>
+                </section>
             </div>
         </aside>
 
-        <!-- Main Graph Panel -->
-        <main class="main-content">
-            <!-- Top Status Bar -->
-            <div class="graph-header">
-                <div id="equation-display" class="equation-badge">y = x³ - 3x² + x - 19</div>
-                <div class="graph-actions">
-                    <button id="btn-fullscreen" class="icon-btn" title="Toggle Fullscreen">⛶</button>
-                    <button id="btn-snapshot" class="icon-btn" title="Download High-Res PNG">📷</button>
+        <!-- ---------- CENTER: plot ---------- -->
+        <main class="stage">
+            <section class="plot-card">
+                <div class="plot-meta">
+                    <span class="plot-label">Live Plot</span>
+                    <span id="plot-mode" class="chip">2D &amp; Calc</span>
+                    <div class="plot-actions">
+                        <button id="btn-fullscreen" class="icon-btn" title="Toggle fullscreen" aria-label="Toggle fullscreen">⛶</button>
+                        <button id="btn-snapshot" class="icon-btn" title="Download high-res PNG" aria-label="Download PNG">PNG ↓</button>
+                    </div>
                 </div>
-            </div>
+                <div id="graph-container" class="graph-container"></div>
+            </section>
 
-            <!-- Plotly Graph Canvas -->
-            <div id="graph-container" class="graph-container"></div>
-
-            <!-- Bottom Animation Toolbar -->
-            <footer class="animation-toolbar">
-                <div class="anim-controls">
-                    <button id="btn-anim-reset" class="ctrl-btn" title="Reset">⏹</button>
-                    <button id="btn-anim-step-bw" class="ctrl-btn" title="Step Back">⏮</button>
-                    <button id="btn-anim-play" class="btn-play">▶ Play</button>
-                    <button id="btn-anim-step-fw" class="ctrl-btn" title="Step Forward">⏭</button>
-                </div>
-
-                <div class="anim-scrubber-box">
-                    <input type="range" id="anim-scrubber" class="anim-slider" min="0" max="99" value="0">
-                    <span id="frame-counter" class="frame-label">Frame: 0/100</span>
+            <footer class="transport">
+                <div class="transport-controls">
+                    <button id="btn-anim-reset" class="ctrl-btn" title="Stop / Reset" aria-label="Stop">■</button>
+                    <button id="btn-anim-step-bw" class="ctrl-btn" title="Step back" aria-label="Step back">⏮</button>
+                    <button id="btn-anim-play" class="btn-play">▶ PLAY</button>
+                    <button id="btn-anim-step-fw" class="ctrl-btn" title="Step forward" aria-label="Step forward">⏭</button>
                 </div>
 
-                <div class="anim-dropdowns">
-                    <select id="anim-speed" class="select-menu compact">
-                        <option value="0.25">0.25x</option>
-                        <option value="0.5">0.5x</option>
-                        <option value="1.0" selected>1.0x</option>
-                        <option value="2.0">2.0x</option>
-                        <option value="4.0">4.0x</option>
+                <div class="scrubber-box">
+                    <input type="range" id="anim-scrubber" class="anim-slider" min="0" max="99" value="0"
+                           aria-label="Animation frame">
+                    <span id="frame-counter" class="frame-label">0 / 100</span>
+                </div>
+
+                <div class="transport-selects">
+                    <select id="anim-speed" class="select-menu compact" aria-label="Animation speed">
+                        <option value="0.25">0.25×</option>
+                        <option value="0.5">0.5×</option>
+                        <option value="1.0" selected>1.0×</option>
+                        <option value="2.0">2.0×</option>
+                        <option value="4.0">4.0×</option>
                     </select>
-                    <select id="anim-mode" class="select-menu compact wide">
+                    <select id="anim-mode" class="select-menu compact" aria-label="Animation mode">
                         <option value="trace">Trace Draw</option>
                         <option value="tangent">Tangent Glide</option>
                         <option value="riemann">Riemann Accumulator</option>
@@ -215,9 +225,24 @@
                 </div>
             </footer>
         </main>
-    </div>
 
-    <!-- App Logic -->
-    <script src="app.js"></script>
+        <!-- ---------- RIGHT RAIL: analysis ---------- -->
+        <aside class="rail rail-right">
+            <div class="analysis-head">
+                <span class="rail-title">Analysis</span>
+                <span id="analysis-spinner" class="spinner hidden" aria-hidden="true"></span>
+            </div>
+            <div id="analysis-output" class="analysis-stack">
+                <div class="analysis-empty">
+                    Run <strong>Analyze</strong> to see derivatives, roots, extrema, concavity, integral and domain.
+                </div>
+            </div>
+        </aside>
+    </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
 </body>
 </html>

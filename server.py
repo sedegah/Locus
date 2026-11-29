@@ -8,16 +8,17 @@ and serving the modern native web application frontend.
 import json
 import mimetypes
 import os
+import re
 import sys
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 import numpy as np
-from sympy import Expr, diff, lambdify, latex, symbols, sympify
+from sympy import Expr, diff, lambdify, latex, solve, symbols
 
 from math_engine.analyzer import get_math_analysis_data
-from math_engine.parser import parse_user_equation
+from math_engine.parser import parse_expression, parse_user_equation
 from symbolic.derivatives import derivative
 from symbolic.integrals import integral
 
@@ -26,35 +27,50 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
 
-def _eval_1d_safe(expr: Expr, x_vals: np.ndarray) -> np.ndarray:
+def _eval_1d_safe(expr: Expr, x_vals: np.ndarray, var=x_sym) -> np.ndarray:
     try:
-        fn = lambdify(x_sym, expr, modules=["numpy", {"abs": np.abs}])
-        res = fn(x_vals)
-        if np.isscalar(res):
-            res = np.full_like(x_vals, float(res))
-        res = np.where(np.isnan(res) | np.isinf(res) | (np.abs(res) > 1e6), np.nan, res)
-        return res
+        fn = lambdify(var, expr, modules=["numpy", {"abs": np.abs}])
+        return _to_float_array(fn(x_vals), x_vals)
     except Exception:
         res = []
         for v in x_vals:
             try:
-                val = float(expr.evalf(subs={x_sym: v}))
-                res.append(val if abs(val) < 1e6 else np.nan)
+                val = complex(expr.evalf(subs={var: v}))
+                if abs(val.imag) < 1e-12 and abs(val) < 1e6:
+                    res.append(val.real)
+                else:
+                    res.append(np.nan)
             except Exception:
                 res.append(np.nan)
-        return np.array(res)
+        return np.array(res, dtype=float)
+
+
+def _to_float_array(values, template: np.ndarray) -> np.ndarray:
+    """Broadcast a scalar/array result to ``template`` and drop non-finite data."""
+    arr = np.asarray(values)
+    if np.iscomplexobj(arr):
+        arr = np.where(np.abs(arr.imag) < 1e-12, arr.real, np.nan)
+    arr = np.asarray(arr, dtype=float)
+    if arr.ndim == 0:
+        arr = np.full(template.shape, float(arr), dtype=float)
+    elif arr.shape != template.shape:
+        arr = np.broadcast_to(arr, template.shape).astype(float)
+    return np.where(np.isnan(arr) | np.isinf(arr) | (np.abs(arr) > 1e6), np.nan, arr)
+
+
+def _require_explicit(expr: Expr) -> None:
+    """Reject implicit equations where a single-valued y = f(x) is required."""
+    if y_sym in expr.free_symbols:
+        raise ValueError(
+            "Implicit equations are only supported by the 2D plot. "
+            "Use an explicit form y = f(x) for derivatives, integrals and Riemann sums."
+        )
 
 
 def _eval_2d_safe(expr: Expr, x_vals: np.ndarray, y_vals: np.ndarray) -> np.ndarray:
     try:
         fn = lambdify((x_sym, y_sym), expr, modules=["numpy", {"abs": np.abs}])
-        res = fn(x_vals, y_vals)
-        if np.isscalar(res):
-            res = np.full_like(x_vals, float(res))
-        elif isinstance(res, np.ndarray) and res.shape != x_vals.shape:
-            res = np.broadcast_to(res, x_vals.shape)
-        res = np.where(np.isnan(res) | np.isinf(res) | (np.abs(res) > 1e6), np.nan, res)
-        return res
+        return _to_float_array(fn(x_vals, y_vals), x_vals)
     except Exception:
         Z = np.zeros_like(x_vals, dtype=float)
         for i in range(x_vals.shape[0]):
@@ -114,7 +130,10 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
             if path == "/api/analyze":
                 eq = body.get("equation", "y = x^3 - 3x + 1")
                 data = get_math_analysis_data(eq)
-                self._send_json({"success": True, "data": data})
+                if "error" in data:
+                    self._send_json({"success": False, "error": data["error"]}, status=400)
+                else:
+                    self._send_json({"success": True, "data": data})
 
             elif path == "/api/eval_2d":
                 eq = body.get("equation", "y = x^3 - 3x + 1")
@@ -124,21 +143,38 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
 
                 expr = parse_user_equation(eq)
                 x_vals = np.linspace(x_min, x_max, points)
-                y_vals = _eval_1d_safe(expr, x_vals)
 
-                # Clean NaNs for JSON
+                branches = []
+                if y_sym in expr.free_symbols:
+                    # Implicit equation: solve F(x, y) = 0 for y, then sample every branch.
+                    solutions = solve(expr, y_sym)
+                    if not solutions:
+                        raise ValueError("This implicit equation could not be solved for y.")
+                    for sol in solutions:
+                        branches.append({
+                            "y": [None if np.isnan(v) else float(v)
+                                  for v in _eval_1d_safe(sol, x_vals)],
+                            "label": latex(sol),
+                        })
+                    y_vals = _eval_1d_safe(solutions[0], x_vals)
+                else:
+                    y_vals = _eval_1d_safe(expr, x_vals)
+
                 y_list = [None if np.isnan(v) else float(v) for v in y_vals]
-                d_expr = derivative(expr)
-                int_expr = integral(expr)
 
-                self._send_json({
+                payload = {
                     "success": True,
                     "x": x_vals.tolist(),
                     "y": y_list,
                     "equation_latex": latex(expr),
-                    "derivative_latex": latex(d_expr),
-                    "integral_latex": latex(int_expr),
-                })
+                }
+                if branches:
+                    payload["branches"] = branches
+                else:
+                    payload["derivative_latex"] = latex(derivative(expr))
+                    payload["integral_latex"] = latex(integral(expr))
+
+                self._send_json(payload)
 
             elif path == "/api/eval_derivative":
                 eq = body.get("equation", "y = x^3 - 3x + 1")
@@ -147,6 +183,7 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
                 points = int(body.get("points", 600))
 
                 expr = parse_user_equation(eq)
+                _require_explicit(expr)
                 d_expr = derivative(expr)
                 x_vals = np.linspace(x_min, x_max, points)
                 y_vals = _eval_1d_safe(expr, x_vals)
@@ -169,6 +206,7 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
                 x_max = float(body.get("x_max", 10))
 
                 expr = parse_user_equation(eq)
+                _require_explicit(expr)
                 x_vals = np.linspace(x_min, x_max, 600)
                 y_vals = _eval_1d_safe(expr, x_vals)
 
@@ -248,14 +286,12 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
                 t_max = float(body.get("t_max", 2 * np.pi))
                 points = int(body.get("points", 800))
 
-                ex = sympify(expr_x_str.replace("^", "**"), locals={"t": t_sym})
-                ey = sympify(expr_y_str.replace("^", "**"), locals={"t": t_sym})
-                fn_x = lambdify(t_sym, ex, "numpy")
-                fn_y = lambdify(t_sym, ey, "numpy")
+                ex = parse_expression(expr_x_str, local_dict={"t": t_sym})
+                ey = parse_expression(expr_y_str, local_dict={"t": t_sym})
 
                 t_vals = np.linspace(t_min, t_max, points)
-                x_vals = fn_x(t_vals)
-                y_vals = fn_y(t_vals)
+                x_vals = _eval_1d_safe(ex, t_vals, var=t_sym)
+                y_vals = _eval_1d_safe(ey, t_vals, var=t_sym)
 
                 self._send_json({
                     "success": True,
@@ -272,11 +308,9 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
                 th_max = float(body.get("theta_max", 2 * np.pi))
                 points = int(body.get("points", 800))
 
-                er = sympify(expr_r_str.replace("^", "**"), locals={"theta": theta_sym, "th": theta_sym})
-                fn_r = lambdify(theta_sym, er, "numpy")
-
+                er = parse_expression(expr_r_str, local_dict={"theta": theta_sym, "th": theta_sym})
                 th_vals = np.linspace(th_min, th_max, points)
-                r_vals = fn_r(th_vals)
+                r_vals = _eval_1d_safe(er, th_vals, var=theta_sym)
                 x_vals = r_vals * np.cos(th_vals)
                 y_vals = r_vals * np.sin(th_vals)
 
@@ -297,10 +331,8 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
                 y_max = float(body.get("y_max", 5))
                 grid_size = int(body.get("grid_size", 50))
 
-                clean_str = expr_z_str.replace("^", "**")
-                if clean_str.startswith("z="):
-                    clean_str = clean_str[2:]
-                ez = sympify(clean_str, locals={"x": x_sym, "y": y_sym})
+                clean_str = re.sub(r"^\s*z\s*=\s*", "", expr_z_str).strip()
+                ez = parse_expression(clean_str, local_dict={"x": x_sym, "y": y_sym})
 
                 x_arr = np.linspace(x_min, x_max, grid_size)
                 y_arr = np.linspace(y_min, y_max, grid_size)
@@ -328,8 +360,8 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
                 y_max = float(body.get("y_max", 5))
                 grid_size = int(body.get("grid_size", 18))
 
-                edx = sympify(dx_str.replace("^", "**"), locals={"x": x_sym, "y": y_sym})
-                edy = sympify(dy_str.replace("^", "**"), locals={"x": x_sym, "y": y_sym})
+                edx = parse_expression(dx_str, local_dict={"x": x_sym, "y": y_sym})
+                edy = parse_expression(dy_str, local_dict={"x": x_sym, "y": y_sym})
 
                 x_arr = np.linspace(x_min, x_max, grid_size)
                 y_arr = np.linspace(y_min, y_max, grid_size)

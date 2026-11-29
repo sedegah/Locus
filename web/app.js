@@ -47,51 +47,107 @@ const elements = {
     btnSnapshot: document.getElementById('btn-snapshot'),
 };
 
-// Dark Cyber Plotly Layout Defaults
-const darkPlotlyLayout = {
-    paper_bgcolor: '#090A0F',
-    plot_bgcolor: '#090A0F',
-    font: { family: 'IBM Plex Sans, sans-serif', color: '#94A3B8', size: 11 },
-    margin: { l: 50, r: 25, t: 30, b: 40 },
+// Carbon / Fog / Laser Lime palette
+const PALETTE = {
+    paper: '#D6DADD',
+    ink: '#15171B',
+    hot: '#7ACC00',
+    grid: '#C3C8CC',
+    muted: '#5B6167',
+};
+
+const FONT_UI = 'Space Grotesk, sans-serif';
+const FONT_MONO = 'JetBrains Mono, monospace';
+
+// Plotly layout matching the design reference
+const plotlyLayout = {
+    paper_bgcolor: PALETTE.paper,
+    plot_bgcolor: PALETTE.paper,
+    font: { family: FONT_MONO, color: PALETTE.ink, size: 12 },
+    margin: { l: 58, r: 26, t: 34, b: 46 },
     xaxis: {
-        gridcolor: '#1C2030',
-        zerolinecolor: '#4A5568',
-        zerolinewidth: 1.2,
-        linecolor: '#262938',
-        tickcolor: '#94A3B8',
+        gridcolor: PALETTE.grid,
+        zerolinecolor: PALETTE.ink,
+        zerolinewidth: 2.5,
+        linecolor: PALETTE.ink,
+        tickcolor: PALETTE.ink,
+        ticks: 'outside',
+        ticklen: 4,
         autorange: true,
     },
     yaxis: {
-        gridcolor: '#1C2030',
-        zerolinecolor: '#4A5568',
-        zerolinewidth: 1.2,
-        linecolor: '#262938',
-        tickcolor: '#94A3B8',
+        gridcolor: PALETTE.grid,
+        zerolinecolor: PALETTE.ink,
+        zerolinewidth: 2.5,
+        linecolor: PALETTE.ink,
+        tickcolor: PALETTE.ink,
+        ticks: 'outside',
+        ticklen: 4,
         autorange: true,
     },
     hoverlabel: {
-        bgcolor: '#11131B',
-        bordercolor: '#FFC72C',
-        font: { family: 'IBM Plex Sans', color: '#FFFFFF', size: 12 },
+        bgcolor: PALETTE.ink,
+        bordercolor: PALETTE.hot,
+        font: { family: FONT_MONO, color: PALETTE.paper, size: 12 },
     },
     legend: {
         x: 0.02,
         y: 0.98,
-        bgcolor: 'rgba(17, 19, 27, 0.85)',
-        bordercolor: '#262938',
-        borderwidth: 1,
-        font: { color: '#FFFFFF', size: 11 },
+        bgcolor: 'rgba(214, 218, 221, 0.92)',
+        bordercolor: PALETTE.ink,
+        borderwidth: 2,
+        font: { family: FONT_UI, color: PALETTE.ink, size: 11 },
     },
     showlegend: true,
 };
+
+// Kept as an alias so older call sites keep working.
+const darkPlotlyLayout = plotlyLayout;
 
 const plotlyConfig = {
     responsive: true,
     displayModeBar: false,
 };
 
+// Ink outline + laser-lime core, the signature chart treatment from the mockup.
+function curveTraces(x, y, { color = PALETTE.hot, width = 4, name = 'f(x)', dash } = {}) {
+    return [
+        {
+            x, y,
+            type: 'scatter',
+            mode: 'lines',
+            line: { color: PALETTE.ink, width: width + 6 },
+            hoverinfo: 'skip',
+            showlegend: false,
+        },
+        {
+            x, y,
+            type: 'scatter',
+            mode: 'lines',
+            name,
+            line: { color, width, dash },
+            hovertemplate: '<b>x:</b> %{x:.3f}<br><b>y:</b> %{y:.3f}<extra></extra>',
+        },
+    ];
+}
+
+function setMode(label) {
+    const el = document.getElementById('plot-mode');
+    if (el) el.textContent = label;
+}
+
+function setStatus(label, tone = 'ready') {
+    const pill = document.getElementById('status-pill');
+    const text = document.getElementById('status-label');
+    if (text) text.textContent = label;
+    if (!pill) return;
+    pill.classList.toggle('is-busy', tone === 'busy');
+    pill.classList.toggle('is-error', tone === 'error');
+}
+
 // API Helper
 async function fetchAPI(endpoint, payload) {
+    setStatus('WORKING', 'busy');
     try {
         const res = await fetch(endpoint, {
             method: 'POST',
@@ -102,9 +158,11 @@ async function fetchAPI(endpoint, payload) {
         if (!res.ok || json.error) {
             throw new Error(json.error || 'Server request failed');
         }
+        setStatus('READY');
         return json;
     } catch (err) {
         console.error(`API Error on ${endpoint}:`, err);
+        setStatus('ERROR', 'error');
         showToast(`Error: ${err.message}`, true);
         return null;
     }
@@ -115,35 +173,34 @@ async function plot2D(equation) {
     state.currentMode = '2D';
     state.currentEquation = equation || elements.eq2D.value;
     pauseAnimation();
+    setMode('2D & Calc');
     elements.equationDisplay.textContent = state.currentEquation;
 
     const data = await fetchAPI('/api/eval_2d', { equation: state.currentEquation });
     if (!data) return;
     state.lastData = data;
 
-    const traceGlow = {
-        x: data.x,
-        y: data.y,
-        type: 'scatter',
-        mode: 'lines',
-        line: { color: 'rgba(255, 199, 44, 0.3)', width: 6 },
-        hoverinfo: 'none',
-        showlegend: false,
-    };
+    let traces;
 
-    const traceMain = {
-        x: data.x,
-        y: data.y,
-        type: 'scatter',
-        mode: 'lines',
-        name: `f(x) = ${data.equation_latex}`,
-        line: { color: '#FFC72C', width: 2.5 },
-        hovertemplate: '<b>x:</b> %{x:.2f}<br><b>f(x):</b> %{y:.2f}<extra></extra>',
-    };
+    // Implicit equations (e.g. x^2 + y^2 = 25) produce one branch per y solution.
+    if (Array.isArray(data.branches)) {
+        traces = [];
+        data.branches.forEach((branch, i) => {
+            const branchTraces = curveTraces(data.x, branch.y, {
+                name: `y = ${branch.label}`,
+                dash: ['solid', 'dash', 'dot'][i % 3],
+            });
+            traces.push(...branchTraces);
+        });
+        state.mainTraceIndex = 1;
+    } else {
+        traces = curveTraces(data.x, data.y, { name: `f(x) = ${data.equation_latex}` });
+        state.mainTraceIndex = 1;
+    }
 
-    Plotly.react(elements.graphContainer, [traceGlow, traceMain], {
-        ...darkPlotlyLayout,
-        title: { text: `f(x) = ${data.equation_latex}`, font: { color: '#FFFFFF', size: 14 } },
+    Plotly.react(elements.graphContainer, traces, {
+        ...plotlyLayout,
+        title: { text: `f(x) = ${data.equation_latex}`, font: { family: FONT_UI, color: PALETTE.ink, size: 14 } },
     }, plotlyConfig);
 }
 
@@ -151,6 +208,7 @@ async function plot2D(equation) {
 async function plotDerivative() {
     state.currentMode = 'Derivative';
     pauseAnimation();
+    setMode('Derivative');
     const equation = elements.eq2D.value;
     elements.equationDisplay.textContent = `f(x) & f'(x): ${equation}`;
 
@@ -158,27 +216,23 @@ async function plotDerivative() {
     if (!data) return;
     state.lastData = data;
 
-    const traceF = {
-        x: data.x,
-        y: data.y,
-        type: 'scatter',
-        mode: 'lines',
-        name: `f(x)`,
-        line: { color: '#FFC72C', width: 2.2 },
-    };
+    const traces = curveTraces(data.x, data.y, { name: 'f(x)' });
 
-    const traceDf = {
+    traces.push({
         x: data.x,
         y: data.dy,
         type: 'scatter',
         mode: 'lines',
         name: `f'(x) = ${data.derivative_latex}`,
-        line: { color: '#FF2E93', width: 2.2, dash: 'dash' },
-    };
+        line: { color: PALETTE.ink, width: 2.5, dash: 'dash' },
+        hovertemplate: '<b>x:</b> %{x:.3f}<br><b>f\'(x):</b> %{y:.3f}<extra></extra>',
+    });
 
-    Plotly.react(elements.graphContainer, [traceF, traceDf], {
-        ...darkPlotlyLayout,
-        title: { text: `f'(x) = ${data.derivative_latex}`, font: { color: '#FF2E93', size: 13 } },
+    state.mainTraceIndex = 1;
+
+    Plotly.react(elements.graphContainer, traces, {
+        ...plotlyLayout,
+        title: { text: `f'(x) = ${data.derivative_latex}`, font: { family: FONT_UI, color: PALETTE.ink, size: 14 } },
     }, plotlyConfig);
 }
 
@@ -186,6 +240,7 @@ async function plotDerivative() {
 async function plotIntegral() {
     state.currentMode = 'Integral';
     pauseAnimation();
+    setMode('Integral');
     const equation = elements.eq2D.value;
     const a = -2.0, b = 2.0;
     elements.equationDisplay.textContent = `∫ [${a}, ${b}] of ${equation}`;
@@ -194,29 +249,23 @@ async function plotIntegral() {
     if (!data) return;
     state.lastData = data;
 
-    const traceF = {
-        x: data.x,
-        y: data.y,
-        type: 'scatter',
-        mode: 'lines',
-        name: `f(x)`,
-        line: { color: '#FFC72C', width: 2 },
-    };
-
     const traceFill = {
         x: data.x_fill,
         y: data.y_fill,
         type: 'scatter',
         mode: 'lines',
         fill: 'tozeroy',
-        fillcolor: 'rgba(16, 185, 129, 0.35)',
-        line: { color: '#10B981', width: 1.5 },
+        fillcolor: 'rgba(122, 204, 0, 0.35)',
+        line: { color: PALETTE.ink, width: 2 },
         name: `Area [${a}, ${b}] ≈ ${data.exact_value ?? ''}`,
     };
 
-    Plotly.react(elements.graphContainer, [traceF, traceFill], {
-        ...darkPlotlyLayout,
-        title: { text: `Integral Area [${a}, ${b}] = ${data.exact_value}`, font: { color: '#10B981', size: 13 } },
+    const traces = [traceFill, ...curveTraces(data.x, data.y, { name: 'f(x)' })];
+    state.mainTraceIndex = 2;
+
+    Plotly.react(elements.graphContainer, traces, {
+        ...plotlyLayout,
+        title: { text: `Integral Area [${a}, ${b}] = ${data.exact_value}`, font: { family: FONT_UI, color: PALETTE.ink, size: 14 } },
     }, plotlyConfig);
 }
 
@@ -224,6 +273,7 @@ async function plotIntegral() {
 async function plotRiemann() {
     state.currentMode = 'Riemann';
     pauseAnimation();
+    setMode('Riemann');
     const equation = elements.eq2D.value;
     const n = parseInt(elements.riemannSlider.value, 10) || 12;
     const method = elements.riemannMethod.value;
@@ -239,23 +289,17 @@ async function plotRiemann() {
         x1: rect.x1,
         y0: rect.y0,
         y1: rect.y1,
-        fillcolor: 'rgba(168, 85, 247, 0.45)',
-        line: { color: '#00E5FF', width: 1.2 },
+        fillcolor: 'rgba(122, 204, 0, 0.35)',
+        line: { color: PALETTE.ink, width: 1.5 },
     }));
 
-    const traceCurve = {
-        x: data.x,
-        y: data.y,
-        type: 'scatter',
-        mode: 'lines',
-        name: `f(x)`,
-        line: { color: '#FFC72C', width: 2 },
-    };
+    const traces = curveTraces(data.x, data.y, { name: 'f(x)', width: 3.5 });
+    state.mainTraceIndex = 1;
 
-    Plotly.react(elements.graphContainer, [traceCurve], {
-        ...darkPlotlyLayout,
+    Plotly.react(elements.graphContainer, traces, {
+        ...plotlyLayout,
         shapes: shapes,
-        title: { text: `Riemann Sum (${method}, N=${n}) Area ≈ ${data.total_area}`, font: { color: '#00E5FF', size: 13 } },
+        title: { text: `Riemann Sum (${method}, N=${n}) · Area ≈ ${data.total_area}`, font: { family: FONT_UI, color: PALETTE.ink, size: 14 } },
     }, plotlyConfig);
 }
 
@@ -263,6 +307,7 @@ async function plotRiemann() {
 async function plotParametric() {
     state.currentMode = 'Parametric';
     pauseAnimation();
+    setMode('Parametric');
     const expr_x = elements.paramX.value;
     const expr_y = elements.paramY.value;
     elements.equationDisplay.textContent = `x(t)=${expr_x}, y(t)=${expr_y}`;
@@ -271,28 +316,13 @@ async function plotParametric() {
     if (!data) return;
     state.lastData = data;
 
-    const traceGlow = {
-        x: data.x,
-        y: data.y,
-        type: 'scatter',
-        mode: 'lines',
-        line: { color: 'rgba(255, 46, 147, 0.3)', width: 6 },
-        showlegend: false,
-    };
+    const traces = curveTraces(data.x, data.y, { name: 'x(t), y(t)' });
+    state.mainTraceIndex = 1;
 
-    const trace = {
-        x: data.x,
-        y: data.y,
-        type: 'scatter',
-        mode: 'lines',
-        name: `x(t), y(t)`,
-        line: { color: '#FF2E93', width: 2.5 },
-    };
-
-    Plotly.react(elements.graphContainer, [traceGlow, trace], {
-        ...darkPlotlyLayout,
-        yaxis: { ...darkPlotlyLayout.yaxis, scaleanchor: 'x', scaleratio: 1 },
-        title: { text: `Parametric: x(t)=${data.latex_x}, y(t)=${data.latex_y}`, font: { color: '#FFFFFF', size: 13 } },
+    Plotly.react(elements.graphContainer, traces, {
+        ...plotlyLayout,
+        yaxis: { ...plotlyLayout.yaxis, scaleanchor: 'x', scaleratio: 1 },
+        title: { text: `x(t) = ${data.latex_x}   ·   y(t) = ${data.latex_y}`, font: { family: FONT_UI, color: PALETTE.ink, size: 14 } },
     }, plotlyConfig);
 }
 
@@ -300,6 +330,7 @@ async function plotParametric() {
 async function plotPolar() {
     state.currentMode = 'Polar';
     pauseAnimation();
+    setMode('Polar');
     const expr_r = elements.polarR.value;
     elements.equationDisplay.textContent = `r(θ) = ${expr_r}`;
 
@@ -307,21 +338,24 @@ async function plotPolar() {
     if (!data) return;
     state.lastData = data;
 
-    const trace = {
+    const traceFill = {
         x: data.x,
         y: data.y,
         type: 'scatter',
         mode: 'lines',
-        name: `r(θ)`,
-        line: { color: '#10B981', width: 2.5 },
         fill: 'toself',
-        fillcolor: 'rgba(16, 185, 129, 0.1)',
+        fillcolor: 'rgba(122, 204, 0, 0.15)',
+        line: { color: PALETTE.ink, width: 2 },
+        name: 'r(θ)',
     };
 
-    Plotly.react(elements.graphContainer, [trace], {
-        ...darkPlotlyLayout,
-        yaxis: { ...darkPlotlyLayout.yaxis, scaleanchor: 'x', scaleratio: 1 },
-        title: { text: `Polar: r(θ) = ${data.latex_r}`, font: { color: '#10B981', size: 13 } },
+    const traces = [traceFill, ...curveTraces(data.x, data.y, { name: 'r(θ)' })];
+    state.mainTraceIndex = 2;
+
+    Plotly.react(elements.graphContainer, traces, {
+        ...plotlyLayout,
+        yaxis: { ...plotlyLayout.yaxis, scaleanchor: 'x', scaleratio: 1 },
+        title: { text: `r(θ) = ${data.latex_r}`, font: { family: FONT_UI, color: PALETTE.ink, size: 14 } },
     }, plotlyConfig);
 }
 
@@ -329,6 +363,7 @@ async function plotPolar() {
 async function plot3D() {
     state.currentMode = '3D';
     pauseAnimation();
+    setMode('3D Surface');
     const expr_z = elements.surfZ.value;
     const colormap = elements.colormapSelect.value;
     elements.equationDisplay.textContent = `z = ${expr_z}`;
@@ -337,29 +372,53 @@ async function plot3D() {
     if (!data) return;
     state.lastData = data;
 
+    const colorscales = {
+        Laser: [
+            [0, '#0B0D0F'],
+            [0.35, '#2F3D12'],
+            [0.7, '#7ACC00'],
+            [1, '#EAF7C4'],
+        ],
+        Viridis: 'Viridis',
+        Plasma: 'Plasma',
+        Warm: 'Warm',
+        Electric: 'Electric',
+        Jet: 'Jet',
+    };
+
     const trace3D = {
         x: data.x,
         y: data.y,
         z: data.z,
         type: 'surface',
-        colorscale: colormap,
+        colorscale: colorscales[colormap] || colorscales.Laser,
         contours: {
-            z: { show: true, usecolormap: true, highlightcolor: '#FFC72C', project: { z: true } },
+            z: { show: true, usecolormap: true, highlightcolor: PALETTE.ink, project: { z: true } },
         },
         showscale: false,
     };
 
+    const axis3D = {
+        backgroundcolor: PALETTE.paper,
+        gridcolor: PALETTE.grid,
+        zerolinecolor: PALETTE.ink,
+        linecolor: PALETTE.ink,
+        color: PALETTE.ink,
+        tickfont: { family: FONT_MONO, color: PALETTE.ink, size: 10 },
+    };
+
     const layout3D = {
-        paper_bgcolor: '#090A0F',
-        font: { family: 'IBM Plex Sans, sans-serif', color: '#94A3B8' },
-        margin: { l: 0, r: 0, t: 30, b: 0 },
+        paper_bgcolor: PALETTE.paper,
+        font: { family: FONT_MONO, color: PALETTE.ink },
+        margin: { l: 0, r: 0, t: 34, b: 0 },
         scene: {
-            xaxis: { backgroundcolor: '#0D0F18', gridcolor: '#1E2333', color: '#94A3B8' },
-            yaxis: { backgroundcolor: '#0D0F18', gridcolor: '#1E2333', color: '#94A3B8' },
-            zaxis: { backgroundcolor: '#0D0F18', gridcolor: '#1E2333', color: '#94A3B8' },
+            bgcolor: PALETTE.paper,
+            xaxis: axis3D,
+            yaxis: axis3D,
+            zaxis: axis3D,
             camera: { eye: { x: 1.5, y: 1.5, z: 1.2 } },
         },
-        title: { text: `z = ${data.latex_z}`, font: { color: '#FFFFFF', size: 13 } },
+        title: { text: `z = ${data.latex_z}`, font: { family: FONT_UI, color: PALETTE.ink, size: 14 } },
     };
 
     Plotly.react(elements.graphContainer, [trace3D], layout3D, plotlyConfig);
@@ -369,6 +428,7 @@ async function plot3D() {
 async function plotVectorField() {
     state.currentMode = 'Vector';
     pauseAnimation();
+    setMode('Vector Field');
     const dx = elements.vectorDx.value;
     const dy = elements.vectorDy.value;
     elements.equationDisplay.textContent = `dx/dt=${dx}, dy/dt=${dy}`;
@@ -377,16 +437,26 @@ async function plotVectorField() {
     if (!data) return;
     state.lastData = data;
 
-    // Build vector arrow lines
-    const arrowX = [], arrowY = [], speeds = [];
+    // Build arrow shafts plus two head strokes per vector.
+    const arrowX = [], arrowY = [];
     const scale = 0.28;
 
     data.vectors.forEach(v => {
-        const uNorm = v.speed > 0 ? (v.u / v.speed) * scale : 0;
-        const vNorm = v.speed > 0 ? (v.v / v.speed) * scale : 0;
-        arrowX.push(v.x, v.x + uNorm, null);
-        arrowY.push(v.y, v.y + vNorm, null);
-        speeds.push(v.speed);
+        if (!(v.speed > 0)) return;
+        const ux = (v.u / v.speed) * scale;
+        const uy = (v.v / v.speed) * scale;
+        const tipX = v.x + ux;
+        const tipY = v.y + uy;
+
+        arrowX.push(v.x, tipX, null);
+        arrowY.push(v.y, tipY, null);
+
+        const angle = Math.atan2(uy, ux);
+        const head = scale * 0.34;
+        for (const delta of [Math.PI - 0.5, Math.PI + 0.5]) {
+            arrowX.push(tipX, tipX + head * Math.cos(angle + delta), null);
+            arrowY.push(tipY, tipY + head * Math.sin(angle + delta), null);
+        }
     });
 
     const traceVectors = {
@@ -394,14 +464,26 @@ async function plotVectorField() {
         y: arrowY,
         type: 'scatter',
         mode: 'lines',
-        line: { color: '#FFC72C', width: 1.8 },
-        hoverinfo: 'none',
+        line: { color: PALETTE.ink, width: 1.6 },
+        hoverinfo: 'skip',
         showlegend: false,
     };
 
-    Plotly.react(elements.graphContainer, [traceVectors], {
-        ...darkPlotlyLayout,
-        title: { text: `Vector Field: dx/dt=${data.latex_dx}, dy/dt=${data.latex_dy}`, font: { color: '#FF2E93', size: 13 } },
+    const traceOrigins = {
+        x: data.vectors.map(v => v.x),
+        y: data.vectors.map(v => v.y),
+        type: 'scatter',
+        mode: 'markers',
+        marker: { color: PALETTE.hot, size: 3, line: { color: PALETTE.ink, width: 1 } },
+        hoverinfo: 'skip',
+        showlegend: false,
+    };
+
+    state.mainTraceIndex = 0;
+
+    Plotly.react(elements.graphContainer, [traceVectors, traceOrigins], {
+        ...plotlyLayout,
+        title: { text: `Vector Field · dx/dt = ${data.latex_dx} · dy/dt = ${data.latex_dy}`, font: { family: FONT_UI, color: PALETTE.ink, size: 14 } },
     }, plotlyConfig);
 }
 
@@ -409,43 +491,45 @@ async function plotVectorField() {
 async function runAnalysis() {
     const equation = elements.eq2D.value;
     elements.analysisSpinner.classList.remove('hidden');
-    elements.analysisOutput.innerHTML = '<p class="placeholder-text">Computing symbolic analysis...</p>';
+    elements.analysisOutput.innerHTML = '<div class="analysis-empty">Computing symbolic analysis…</div>';
 
     const res = await fetchAPI('/api/analyze', { equation });
     elements.analysisSpinner.classList.add('hidden');
-    if (!res || !res.data || res.data.error) {
-        elements.analysisOutput.innerHTML = `<p style="color:#FF2E93;">${res?.data?.error || 'Analysis failed'}</p>`;
+    if (!res || !res.data) {
+        elements.analysisOutput.innerHTML = '<div class="analysis-empty analysis-error">Analysis failed. Check the equation and try again.</div>';
         return;
     }
 
     const d = res.data;
     const items = [
-        { label: 'Function f(x)', tex: `f(x) = ${d.original}` },
-        { label: "1st Derivative f'(x)", tex: `f'(x) = ${d.derivative}` },
-        { label: "2nd Derivative f''(x)", tex: `f''(x) = ${d.second_derivative}` },
-        { label: 'Real Roots', tex: `x \\in ${d.real_roots}` },
-        { label: 'Critical Points', tex: `x \\in ${d.critical_points}` },
-        { label: 'Concavity & Extrema', tex: d.concavity },
-        { label: 'Indefinite Integral', tex: `\\int f(x)\\,dx = ${d.integral} + C` },
-        { label: 'Domain', tex: `D_f = ${d.domain}` },
+        { label: 'First derivative', tex: `f'(x) = ${d.derivative}`, tone: 'tone-hot-shadow' },
+        { label: 'Second derivative', tex: `f''(x) = ${d.second_derivative}`, tone: '' },
+        { label: 'Real roots', tex: `x \\in ${d.real_roots}`, tone: 'tone-ink' },
+        { label: 'Inflection points', tex: `x \\in ${d.inflection_points}`, tone: 'tone-hot' },
+        { label: 'Critical points', tex: `x \\in ${d.critical_points}`, tone: '' },
+        { label: 'Concavity', tex: `\\begin{aligned}${d.concavity}\\end{aligned}`, tone: '' },
+        { label: 'Indefinite integral', tex: `\\int f(x)\\,dx = ${d.integral} + C`, tone: '' },
+        { label: 'Domain', tex: `D_f = ${d.domain}`, tone: '' },
     ];
 
     elements.analysisOutput.innerHTML = items.map(item => `
-        <div class="analysis-item">
-            <span class="analysis-label">${item.label}</span>
-            <div class="analysis-math" id="katex-${Math.random().toString(36).substr(2, 9)}"></div>
-        </div>
+        <article class="analysis-card ${item.tone}">
+            <div class="analysis-label">${item.label}</div>
+            <div class="analysis-math"></div>
+        </article>
     `).join('');
 
-    // Render KaTeX for each item
+    // Render KaTeX for each card
     const containers = elements.analysisOutput.querySelectorAll('.analysis-math');
     items.forEach((item, i) => {
         if (window.katex && containers[i]) {
             try {
-                katex.render(item.tex, containers[i], { throwOnError: false, displayMode: false });
+                katex.render(item.tex, containers[i], { throwOnError: false, displayMode: false, strict: false });
             } catch (e) {
                 containers[i].textContent = item.tex;
             }
+        } else if (containers[i]) {
+            containers[i].textContent = item.tex;
         }
     });
 }
@@ -454,14 +538,14 @@ async function runAnalysis() {
 function startAnimation() {
     if (state.animation.isPlaying) return;
     state.animation.isPlaying = true;
-    elements.btnPlay.textContent = '⏸ Pause';
+    elements.btnPlay.textContent = '⏸ PAUSE';
     elements.btnPlay.classList.add('playing');
     stepAnimation();
 }
 
 function pauseAnimation() {
     state.animation.isPlaying = false;
-    elements.btnPlay.textContent = '▶ Play';
+    elements.btnPlay.textContent = '▶ PLAY';
     elements.btnPlay.classList.remove('playing');
     if (state.animation.timerId) {
         clearTimeout(state.animation.timerId);
@@ -481,7 +565,7 @@ function stepAnimation() {
 
 function updateAnimationFrame(frame) {
     elements.animScrubber.value = frame;
-    elements.frameCounter.textContent = `Frame: ${frame}/100`;
+    elements.frameCounter.textContent = `${frame} / 100`;
 
     if (!state.lastData || !state.lastData.x) return;
 
@@ -495,7 +579,7 @@ function updateAnimationFrame(frame) {
         const subY = state.lastData.y ? state.lastData.y.slice(0, count) : null;
 
         if (subY) {
-            Plotly.restyle(elements.graphContainer, { x: [subX], y: [subY] }, [1]);
+            Plotly.restyle(elements.graphContainer, { x: [subX], y: [subY] }, [state.mainTraceIndex ?? 1]);
         }
     } else if (mode === 'tangent' && state.lastData.y) {
         // Glide tangent line
@@ -514,20 +598,20 @@ function updateAnimationFrame(frame) {
                 y: tanY,
                 type: 'scatter',
                 mode: 'lines+markers',
-                marker: { size: [0, 8], color: '#00E5FF' },
-                line: { color: '#00E5FF', width: 2, dash: 'dot' },
+                marker: { size: [0, 9], color: PALETTE.hot, line: { color: PALETTE.ink, width: 2 } },
+                line: { color: PALETTE.ink, width: 2, dash: 'dot' },
                 name: 'Tangent',
             };
             Plotly.react(elements.graphContainer, [
-                { x: state.lastData.x, y: state.lastData.y, type: 'scatter', mode: 'lines', line: { color: '#FFC72C', width: 2 } },
+                ...curveTraces(state.lastData.x, state.lastData.y, { name: 'f(x)', width: 3 }),
                 traceTan,
-            ], darkPlotlyLayout, plotlyConfig);
+            ], plotlyLayout, plotlyConfig);
         }
     } else if (mode === 'riemann') {
         // Animate N from 1 to 50
         const n = 1 + Math.floor((frame / 100) * 49);
         elements.riemannSlider.value = n;
-        elements.riemannNVal.textContent = n;
+        elements.riemannNVal.textContent = `N = ${n}`;
         plotRiemann();
     }
 }
@@ -548,6 +632,11 @@ function loadPreset(key) {
     const p = PRESETS[key];
     if (!p) return;
     if (p.eq) elements.eq2D.value = p.eq;
+
+    // Reveal the tab that owns the preset before plotting.
+    const tabBtn = document.querySelector(`.tab-btn[data-tab="${p.tab}"]`);
+    if (tabBtn) tabBtn.click();
+
     p.fn();
 }
 
@@ -598,7 +687,7 @@ function setupEventListeners() {
     document.getElementById('btn-riemann').addEventListener('click', plotRiemann);
 
     elements.riemannSlider.addEventListener('input', (e) => {
-        elements.riemannNVal.textContent = e.target.value;
+        elements.riemannNVal.textContent = `N = ${e.target.value}`;
     });
 
     // Parametric & Polar Buttons
@@ -668,8 +757,19 @@ function setupEventListeners() {
     });
 }
 
+let toastTimer = null;
+
 function showToast(msg, isError = false) {
-    console.log(`[Toast] ${msg}`);
+    const el = document.getElementById('toast');
+    if (!el) {
+        console.log(`[Toast] ${msg}`);
+        return;
+    }
+    el.textContent = msg;
+    el.classList.toggle('error', isError);
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 3600);
 }
 
 // Initial Boot

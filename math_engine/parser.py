@@ -14,6 +14,18 @@ TRANSFORMS = standard_transformations + (
 )
 
 
+def parse_expression(text: str, local_dict: dict | None = None) -> Expr:
+    """Parse a bare expression (no '=' handling) with the same transforms.
+
+    Used for parametric, polar and 3D inputs so they accept the same syntax as
+    the 2D field, including implicit multiplication ("2t") and caret powers.
+    """
+    cleaned = (text or "").strip()
+    if not cleaned:
+        raise ValueError("Please enter an expression.")
+    return parse_expr(cleaned, transformations=TRANSFORMS, local_dict=local_dict or {})
+
+
 def parse_user_equation(equation: str) -> Expr:
     """Parse user input equation string into a SymPy expression.
 
