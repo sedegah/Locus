@@ -495,6 +495,16 @@ async function runAnalysis() {
 
     const res = await fetchAPI('/api/analyze', { equation });
     elements.analysisSpinner.classList.add('hidden');
+    // Toggle analysis rail visibility based on data presence
+    const rail = document.querySelector('.rail-right');
+    if (rail) rail.classList.toggle('hidden', !res || !res.data);
+    const analysisSection = document.querySelector('.analysis-rail');
+    if (analysisSection) analysisSection.classList.toggle('hidden', !res || !res.data);
+    // Toggle analysis rail visibility based on data presence
+    const rail = document.querySelector('.rail-right');
+    if (rail) 
+    const analysisSection = document.querySelector('.analysis-rail');
+    if (analysisSection) analysisSection.classList.toggle('hidden', !res || !res.data);
     if (!res || !res.data) {
         elements.analysisOutput.innerHTML = '<div class="analysis-empty analysis-error">Analysis failed. Check the equation and try again.</div>';
         return;
@@ -775,6 +785,11 @@ function showToast(msg, isError = false) {
 // Initial Boot
 window.addEventListener('DOMContentLoaded', () => {
     setupEventListeners();
+    // Hide analysis rail initially until analysis runs
+    const rail = document.querySelector('.rail-right');
+    const analysisSection = document.querySelector('.analysis-rail');
+    if (rail) rail.classList.add('hidden');
+    if (analysisSection) analysisSection.classList.add('hidden');
     plot2D();
     runAnalysis();
 });

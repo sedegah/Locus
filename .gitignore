@@ -74,3 +74,10 @@ $RECYCLE.BIN/
 # Temporary / export test images & logs
 *.log
 test_*.png
+temp_app.txt
+fix_analysis.py
+fix_analysis_rail.py
+.gitignore
+fix_rail.py
+fix_duplicates.py
+app_full.txt
