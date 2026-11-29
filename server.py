@@ -82,6 +82,13 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
         self.send_response(HTTPStatus.OK)
         self.end_headers()
 
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path.rstrip("/") == "/healthz":
+            self._send_json({"status": "ok"})
+            return
+        super().do_GET()
+
     def _send_json(self, data: dict, status: int = 200):
         body = json.dumps(data).encode("utf-8")
         self.send_response(status)
@@ -358,6 +365,7 @@ def run_server(port: int = 8080):
     os.makedirs(WEB_DIR, exist_ok=True)
     server_address = ("0.0.0.0", port)
     httpd = ThreadingHTTPServer(server_address, LocusRequestHandler)
+    httpd.daemon_threads = True
     print(f"Locus Math Web Engine running at http://0.0.0.0:{port}")
     httpd.serve_forever()
 

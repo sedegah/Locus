@@ -1,7 +1,6 @@
-import matplotlib.pyplot as plt
-import numpy as np
-from PIL import Image, ImageTk
 import io
+
+import numpy as np
 from sympy import S, diff, solveset, symbols, latex
 
 from math_engine.parser import parse_user_equation
@@ -11,8 +10,15 @@ from symbolic.solver import solve_roots
 x = symbols("x")
 
 
-def _create_math_image(math_text: str, fontsize=12) -> Image.Image:
-    """Create an image from LaTeX math text using matplotlib's mathtext with dark theme."""
+def _create_math_image(math_text: str, fontsize=12) -> "Image.Image":
+    """Create an image from LaTeX math text using matplotlib's mathtext with dark theme.
+
+    matplotlib and Pillow are imported lazily so the web server (server.py) does
+    not need them installed. Only the desktop UI calls this helper.
+    """
+    import matplotlib.pyplot as plt
+    from PIL import Image
+
     fig, ax = plt.subplots(figsize=(8, 0.8), dpi=100)
     fig.patch.set_facecolor('#181B26')
     ax.set_facecolor('#181B26')

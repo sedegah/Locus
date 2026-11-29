@@ -1,0 +1,19 @@
+# Render Blueprint for Locus.
+#
+# IMPORTANT: Locus is a Python application, not a static site. The frontend in
+# web/ calls /api/* on the same origin, and those routes are served by
+# server.py (SymPy + NumPy). Deploying this repository as a Render *Static
+# Site* produces "Not Found" at / because there is no root index.html, and the
+# math API cannot run at all. Use a Web Service as defined below.
+services:
+  - type: web
+    name: locus
+    runtime: python
+    plan: free
+    buildCommand: pip install --no-cache-dir -r requirements.txt
+    startCommand: python server.py
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.6"
