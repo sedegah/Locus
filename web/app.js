@@ -494,37 +494,79 @@ async function plotVectorField() {
 }
 
 // 9. Symbolic Analysis (KaTeX)
-async function runAnalysis() {
-    const equation = elements.eq2D.value;
+// Each request is tagged with a sequence id and with the expression it was
+// computed for.  Responses that belong to a superseded expression are thrown
+// away, so the panel can never present stale mathematics as current.
+let analysisRequestId = 0;
+
+function setAnalysisRailVisible(visible) {
+    const rail = document.querySelector('.rail-right');
+    if (rail) rail.classList.toggle('hidden', !visible);
+}
+
+function renderAnalysisMessage(message, isError = false) {
+    const cls = isError ? 'analysis-empty analysis-error' : 'analysis-empty';
+    elements.analysisOutput.innerHTML = `<div class="${cls}">${message}</div>`;
+}
+
+function analysisSetTex(d, key) {
+    const value = d[key] || '\\emptyset';
+    const approx = d[`${key}_approx`] || [];
+    if (approx.length) {
+        return `x \\in ${value} \\quad (x \\approx ${approx.join(',\\; ')})`;
+    }
+    if (value === '\\emptyset') {
+        const summary = d[`${key}_summary`];
+        return summary ? `\\text{${summary}}` : '\\emptyset';
+    }
+    return `x \\in ${value}`;
+}
+
+async function runAnalysis(equationOverride = null) {
+    const equation = (equationOverride || elements.eq2D.value || '').trim();
+    const requestId = ++analysisRequestId;
+
+    if (!equation) {
+        elements.analysisSpinner.classList.add('hidden');
+        setAnalysisRailVisible(false);
+        renderAnalysisMessage('Enter a function to analyze.', true);
+        return;
+    }
+
     elements.analysisSpinner.classList.remove('hidden');
-    elements.analysisOutput.innerHTML = '<div class="analysis-empty">Computing symbolic analysis…</div>';
+    renderAnalysisMessage('Computing symbolic analysis…');
 
     const res = await fetchAPI('/api/analyze', { equation });
+
+    // Drop out-of-order responses from an expression that is no longer active.
+    if (requestId !== analysisRequestId) return;
+
     elements.analysisSpinner.classList.add('hidden');
-    // Toggle analysis rail visibility based on data presence
-    const rail = document.querySelector('.rail-right');
-    if (rail) rail.classList.toggle('hidden', !res || !res.data);
-    const analysisSection = document.querySelector('.analysis-rail');
-    if (analysisSection) analysisSection.classList.toggle('hidden', !res || !res.data);
-    // Toggle analysis rail visibility based on data presence
-    const rail = document.querySelector('.rail-right');
-    if (rail) 
-    const analysisSection = document.querySelector('.analysis-rail');
-    if (analysisSection) analysisSection.classList.toggle('hidden', !res || !res.data);
+
     if (!res || !res.data) {
-        elements.analysisOutput.innerHTML = '<div class="analysis-empty analysis-error">Analysis failed. Check the equation and try again.</div>';
+        state.lastAnalysis = null;
+        setAnalysisRailVisible(true);
+        renderAnalysisMessage('Analysis failed. Check the equation and try again.', true);
         return;
     }
 
     const d = res.data;
+    state.lastAnalysis = { equation, data: d };
+    setAnalysisRailVisible(true);
+
+    const integralTex = d.integral_ok === false
+        ? `\\int f(x)\\,dx = ${d.integral}`
+        : `\\int f(x)\\,dx = ${d.integral} + C`;
+
     const items = [
+        { label: 'Active expression', tex: `f(x) = ${d.original}`, tone: 'tone-ink' },
         { label: 'First derivative', tex: `f'(x) = ${d.derivative}`, tone: 'tone-hot-shadow' },
         { label: 'Second derivative', tex: `f''(x) = ${d.second_derivative}`, tone: '' },
-        { label: 'Real roots', tex: `x \\in ${d.real_roots}`, tone: 'tone-ink' },
-        { label: 'Inflection points', tex: `x \\in ${d.inflection_points}`, tone: 'tone-hot' },
-        { label: 'Critical points', tex: `x \\in ${d.critical_points}`, tone: '' },
+        { label: 'Real roots', tex: analysisSetTex(d, 'real_roots'), tone: 'tone-ink' },
+        { label: 'Inflection points', tex: analysisSetTex(d, 'inflection_points'), tone: 'tone-hot' },
+        { label: 'Critical points', tex: analysisSetTex(d, 'critical_points'), tone: '' },
         { label: 'Concavity', tex: `\\begin{aligned}${d.concavity}\\end{aligned}`, tone: '' },
-        { label: 'Indefinite integral', tex: `\\int f(x)\\,dx = ${d.integral} + C`, tone: '' },
+        { label: 'Indefinite integral', tex: integralTex, tone: '' },
         { label: 'Domain', tex: `D_f = ${d.domain}`, tone: '' },
     ];
 
@@ -695,9 +737,17 @@ function setupEventListeners() {
         });
     });
 
+    // Keep the analysis panel synchronized with the expression being edited.
+    let analysisDebounce = null;
+    elements.eq2D.addEventListener('input', () => {
+        state.lastAnalysis = null;
+        clearTimeout(analysisDebounce);
+        analysisDebounce = setTimeout(() => runAnalysis(), 700);
+    });
+
     // 2D Tab Buttons
     document.getElementById('btn-plot-2d').addEventListener('click', () => plot2D());
-    document.getElementById('btn-analyze').addEventListener('click', runAnalysis);
+    document.getElementById('btn-analyze').addEventListener('click', () => runAnalysis());
     document.getElementById('btn-derivative').addEventListener('click', plotDerivative);
     document.getElementById('btn-integral').addEventListener('click', plotIntegral);
     document.getElementById('btn-riemann').addEventListener('click', plotRiemann);
@@ -791,11 +841,7 @@ function showToast(msg, isError = false) {
 // Initial Boot
 window.addEventListener('DOMContentLoaded', () => {
     setupEventListeners();
-    // Hide analysis rail initially until analysis runs
-    const rail = document.querySelector('.rail-right');
-    const analysisSection = document.querySelector('.analysis-rail');
-    if (rail) rail.classList.add('hidden');
-    if (analysisSection) analysisSection.classList.add('hidden');
+    // Analysis stays hidden until a valid result arrives for the active expression.
+    setAnalysisRailVisible(false);
     plot2D();
-    runAnalysis();
 });
