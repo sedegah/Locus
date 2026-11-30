@@ -129,6 +129,11 @@ class CanonicalExpression:
         allowed = {x} if allowed_symbols is None else set(allowed_symbols)
         unexpected = sorted(str(sym) for sym in expr.free_symbols - allowed)
         if unexpected:
+            if unexpected == ["y"]:
+                raise ValueError(
+                    "Implicit equations are only supported by the 2D plot. "
+                    "Use an explicit form y = f(x) for derivatives, integrals and analysis."
+                )
             joined = ", ".join(unexpected)
             raise ValueError(
                 f"Unsupported variable(s): {joined}. "
@@ -199,7 +204,11 @@ class CanonicalExpression:
         if domain is S.Reals:
             return [(None, None)]
 
-        parts = getattr(domain, "args", (domain,))
+        if getattr(domain, "is_Interval", False):
+            parts = (domain,)
+        else:
+            parts = getattr(domain, "args", (domain,))
+
         intervals: list[tuple[Expr | None, Expr | None]] = []
         for part in parts:
             if not getattr(part, "is_Interval", False):
