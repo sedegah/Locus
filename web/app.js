@@ -7,6 +7,7 @@ const state = {
     currentMode: '2D', // '2D', 'Derivative', 'Integral', 'Riemann', 'Parametric', 'Polar', '3D', 'Vector'
     currentEquation: 'y = x^3 - 3x^2 + x - 19',
     lastData: null,
+    lastAnalysis: null,
     animation: {
         isPlaying: false,
         frame: 0,
@@ -202,6 +203,11 @@ async function plot2D(equation) {
         ...plotlyLayout,
         title: { text: `f(x) = ${data.equation_latex}`, font: { family: FONT_UI, color: PALETTE.ink, size: 14 } },
     }, plotlyConfig);
+
+    // The plot and the analysis must describe the same expression.
+    if (!state.lastAnalysis || state.lastAnalysis.equation !== state.currentEquation.trim()) {
+        runAnalysis(state.currentEquation);
+    }
 }
 
 // 2. Plot Derivative Overlay

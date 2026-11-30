@@ -57,15 +57,6 @@ def _to_float_array(values, template: np.ndarray) -> np.ndarray:
     return np.where(np.isnan(arr) | np.isinf(arr) | (np.abs(arr) > 1e6), np.nan, arr)
 
 
-def _require_explicit(expr: Expr) -> None:
-    """Reject implicit equations where a single-valued y = f(x) is required."""
-    if y_sym in expr.free_symbols:
-        raise ValueError(
-            "Implicit equations are only supported by the 2D plot. "
-            "Use an explicit form y = f(x) for derivatives, integrals and Riemann sums."
-        )
-
-
 def _eval_2d_safe(expr: Expr, x_vals: np.ndarray, y_vals: np.ndarray) -> np.ndarray:
     try:
         fn = lambdify((x_sym, y_sym), expr, modules=["numpy", {"abs": np.abs}])
@@ -246,7 +237,8 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
                 n = max(1, min(int(body.get("n", 12)), 200))
                 method = body.get("method", "midpoint")
 
-                expr = parse_user_equation(eq)
+                model = CanonicalExpression.parse(eq)
+                expr = model.expr
                 dx = (b - a) / n
                 if method == "left":
                     x_evals = np.linspace(a, b - dx, n)
