@@ -23,10 +23,13 @@ def solve_real_set(expr: Expr):
 def finite_real_roots(expr: Expr):
     """Return ``(sorted_roots, set)`` when the real solution set is finite.
 
-    ``roots`` is ``None`` for infinite or unknown solution sets; ``set`` is the
-    SymPy set object (or ``None`` when solving failed).
+    ``roots`` is an empty list when the expression has no real solutions,
+    ``None`` for infinite or unknown solution sets; ``set`` is the SymPy set
+    object (or ``None`` when solving failed).
     """
     result = solve_real_set(expr)
+    if result is S.EmptySet:
+        return [], S.EmptySet
     if isinstance(result, FiniteSet):
         ordered = sorted(result, key=lambda r: float(r.evalf()))
         return ordered, result

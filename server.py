@@ -18,9 +18,8 @@ import numpy as np
 from sympy import Expr, diff, lambdify, latex, solve, symbols
 
 from math_engine.analyzer import get_math_analysis_data
-from math_engine.parser import parse_expression, parse_user_equation
-from symbolic.derivatives import derivative
-from symbolic.integrals import integral
+from math_engine.model import CanonicalExpression
+from math_engine.parser import parse_expression
 
 x_sym, y_sym, t_sym, theta_sym = symbols("x y t theta")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -141,7 +140,10 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
                 x_max = float(body.get("x_max", 10))
                 points = int(body.get("points", 600))
 
-                expr = parse_user_equation(eq)
+                model = CanonicalExpression.parse(
+                    eq, allowed_symbols={x_sym, y_sym}
+                )
+                expr = model.expr
                 x_vals = np.linspace(x_min, x_max, points)
 
                 branches = []
@@ -171,8 +173,11 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
                 if branches:
                     payload["branches"] = branches
                 else:
-                    payload["derivative_latex"] = latex(derivative(expr))
-                    payload["integral_latex"] = latex(integral(expr))
+                    payload["derivative_latex"] = latex(model.derivative)
+                    try:
+                        payload["integral_latex"] = latex(model.integral_expr)
+                    except Exception:
+                        pass
 
                 self._send_json(payload)
 
@@ -182,9 +187,9 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
                 x_max = float(body.get("x_max", 10))
                 points = int(body.get("points", 600))
 
-                expr = parse_user_equation(eq)
-                _require_explicit(expr)
-                d_expr = derivative(expr)
+                model = CanonicalExpression.parse(eq)
+                expr = model.expr
+                d_expr = model.derivative
                 x_vals = np.linspace(x_min, x_max, points)
                 y_vals = _eval_1d_safe(expr, x_vals)
                 dy_vals = _eval_1d_safe(d_expr, x_vals)
@@ -205,18 +210,18 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
                 x_min = float(body.get("x_min", -10))
                 x_max = float(body.get("x_max", 10))
 
-                expr = parse_user_equation(eq)
-                _require_explicit(expr)
+                model = CanonicalExpression.parse(eq)
+                expr = model.expr
                 x_vals = np.linspace(x_min, x_max, 600)
                 y_vals = _eval_1d_safe(expr, x_vals)
 
                 x_fill = np.linspace(a, b, 200)
                 y_fill = _eval_1d_safe(expr, x_fill)
 
-                # Compute exact integral value
+                # Compute exact integral value from the same canonical model.
                 exact_val = None
                 try:
-                    int_expr = integral(expr)
+                    int_expr = model.integral_expr
                     val = float(int_expr.evalf(subs={x_sym: b}) - int_expr.evalf(subs={x_sym: a}))
                     exact_val = round(val, 6)
                 except Exception:
