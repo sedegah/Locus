@@ -720,6 +720,8 @@ function setupEventListeners() {
             targetInput.value = targetInput.value.slice(0, pos) + ins + targetInput.value.slice(pos);
             targetInput.focus();
             targetInput.setSelectionRange(pos + ins.length, pos + ins.length);
+            // Programmatic edits must look like user edits so dependent panels refresh.
+            targetInput.dispatchEvent(new Event('input', { bubbles: true }));
         });
     });
 
