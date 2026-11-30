@@ -118,7 +118,7 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
             body = self._read_json_body()
 
             if path == "/api/analyze":
-                eq = body.get("equation", "y = x^3 - 3x + 1")
+                eq = body.get("equation")
                 data = get_math_analysis_data(eq)
                 if "error" in data:
                     self._send_json({"success": False, "error": data["error"]}, status=400)
@@ -126,7 +126,7 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
                     self._send_json({"success": True, "data": data})
 
             elif path == "/api/eval_2d":
-                eq = body.get("equation", "y = x^3 - 3x + 1")
+                eq = body.get("equation")
                 x_min = float(body.get("x_min", -10))
                 x_max = float(body.get("x_max", 10))
                 points = int(body.get("points", 600))
@@ -173,7 +173,7 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
                 self._send_json(payload)
 
             elif path == "/api/eval_derivative":
-                eq = body.get("equation", "y = x^3 - 3x + 1")
+                eq = body.get("equation")
                 x_min = float(body.get("x_min", -10))
                 x_max = float(body.get("x_max", 10))
                 points = int(body.get("points", 600))
@@ -195,7 +195,7 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
                 })
 
             elif path == "/api/eval_integral":
-                eq = body.get("equation", "y = x^3 - 3x + 1")
+                eq = body.get("equation")
                 a = float(body.get("a", -2.0))
                 b = float(body.get("b", 2.0))
                 x_min = float(body.get("x_min", -10))
@@ -231,7 +231,7 @@ class LocusRequestHandler(SimpleHTTPRequestHandler):
                 })
 
             elif path == "/api/eval_riemann":
-                eq = body.get("equation", "y = x^3 - 3x + 1")
+                eq = body.get("equation")
                 a = float(body.get("a", -3.0))
                 b = float(body.get("b", 3.0))
                 n = max(1, min(int(body.get("n", 12)), 200))

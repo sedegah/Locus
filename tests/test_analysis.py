@@ -134,6 +134,13 @@ class ParserConsistencyTests(unittest.TestCase):
         result = get_math_analysis_data("   ")
         self.assertIn("error", result)
 
+    def test_missing_input_returns_error_instead_of_demo_function(self):
+        for missing in (None, "", "   "):
+            with self.subTest(value=missing):
+                result = get_math_analysis_data(missing)
+                self.assertIn("error", result)
+                self.assertNotIn("derivative", result)
+
 
 class AdditionalFunctionTests(unittest.TestCase):
     def test_parabola(self):
