@@ -1,3 +1,5 @@
+import re
+
 from sympy import Expr, symbols
 from sympy.parsing.sympy_parser import (
     convert_xor,
@@ -31,12 +33,20 @@ def parse_user_equation(equation: str) -> Expr:
 
     Handles:
     - Explicit equations: "y = x^3 - 3x + 1" -> x**3 - 3*x + 1
+    - Function notation: "f(x) = x^3 - 3x + 1" -> x**3 - 3*x + 1
     - Plain expressions: "x^3 - 3x^2 + 9" -> x**3 - 3*x**2 + 9
     - Implicit equations: "x^2 + y^2 = 25" -> x**2 + y**2 - 25
     """
     normalized = equation.strip()
     if not normalized:
         raise ValueError("Please enter an equation.")
+
+    # Accept function notation on the left-hand side: f(x) = ..., y(x) = ...
+    # Only a single-letter function name is stripped so that expressions such
+    # as "sin(x) = 1" are still parsed as equations (lhs - rhs).
+    normalized = re.sub(
+        r"^\s*[A-Za-z]\s*\(\s*x\s*\)\s*=\s*", "", normalized
+    )
 
     # Remove leading 'y=' or 'y =' if y is purely on LHS
     if "=" in normalized:

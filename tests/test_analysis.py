@@ -102,6 +102,15 @@ class ParserConsistencyTests(unittest.TestCase):
             0,
         )
 
+    def test_function_notation_is_accepted(self):
+        model = CanonicalExpression.parse("f(x) = 22x^3 - x^2 + 6x - 19")
+        payload = model.analysis_payload()
+        self.assertEqual(
+            sp.simplify(model.expr - (22 * x**3 - x**2 + 6 * x - 19)), 0
+        )
+        self.assertEqual(payload["derivative"], "66 x^{2} - 2 x + 6")
+        self.assertEqual(payload["real_roots_approx"], [f"{REQUIRED_ROOT:.15g}"])
+
     def test_empty_set_is_finite(self):
         roots, root_set = finite_real_roots(66 * x**2 - 2 * x + 6)
         self.assertEqual(roots, [])
